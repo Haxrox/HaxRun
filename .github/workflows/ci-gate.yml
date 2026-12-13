@@ -12,7 +12,6 @@ on:
         description: Run CI even when no configured paths changed
         type: boolean
         required: false
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event.pull_request.number || github.run_id }}
@@ -34,7 +33,7 @@ jobs:
       target-branches: main
       jobs: |
         CI.rust:
-          override: ${{ inputs.force || false }}
+          override: ${{ inputs.force }}
           filters:
             - "Cargo.toml"
             - "Cargo.lock"
