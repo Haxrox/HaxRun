@@ -27,12 +27,142 @@ jobs:
     with:
       force: true
 
-  release:
-    name: Create release
+  calculate-version:
+    name: Calculate release version
     needs: [ci]
-    if: ${{ needs.ci.result == 'success' }}
-    uses: Haxrox/HaxGHA/.github/workflows/reuse-release.yml@release-v1
+    if: ${{ github.ref == 'refs/heads/main' && needs.ci.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release-tag: ${{ steps.version.outputs.new-tag }}
+    steps:
+      - name: Checkout repository and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Calculate next release version
+        id: version
+        uses: Haxrox/HaxGHA/actions/release-calculate-version@release-release-calculate-version-v1
+        with:
+          bump: ${{ inputs.bump }}
+
+  update-version:
+    name: Update package version on main
+    needs: [calculate-version]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      commit-sha: ${{ steps.push.outputs.commit-sha }}
+    steps:
+      - name: Checkout release source commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Update Cargo package version
+        env:
+          VERSION: ${{ needs.calculate-version.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          manifest = Path("Cargo.toml")
+          content = manifest.read_text()
+          updated, count = re.subn(
+              r'(?m)^(version\s*=\s*)"[^"]+"',
+              rf'\g<1>"{version}"',
+              content,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not find the package version in Cargo.toml")
+          manifest.write_text(updated)
+
+          lockfile = Path("Cargo.lock")
+          content = lockfile.read_text()
+          package = re.compile(r'(?m)(\[\[package\]\]\nname = "haxrun"\nversion = ")[^"]+("\n)')
+          updated, count = package.subn(rf'\g<1>{version}\2', content, count=1)
+          if count != 1:
+              raise SystemExit("Could not find the haxrun package entry in Cargo.lock")
+          lockfile.write_text(updated)
+          PY
+
+      - name: Commit and force push version update to main
+        id: push
+        env:
+          VERSION: ${{ needs.calculate-version.outputs.version }}
+          EXPECTED_MAIN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.toml Cargo.lock
+          git commit -m "chore(): release v${VERSION}"
+          COMMIT_SHA="$(git rev-parse HEAD)"
+          git push --force-with-lease="refs/heads/main:${EXPECTED_MAIN_SHA}" origin HEAD:refs/heads/main
+          printf 'commit-sha=%s\n' "${COMMIT_SHA}" >> "${GITHUB_OUTPUT}"
+
+  build:
+    name: Build Linux binaries
+    needs: [update-version]
+    uses: $/.github/workflows/build.yml
+    permissions:
+      contents: read
     with:
-      bump: ${{ inputs.bump }}
+      ref: ${{ needs.update-version.outputs.commit-sha }}
+
+  validate-crates-io:
+    name: Validate crates.io publishing
+    needs: [ci]
+    if: ${{ github.ref == 'refs/heads/main' && needs.ci.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require crates.io token
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [[ -z "${CARGO_REGISTRY_TOKEN}" ]]; then
+            echo "::error::Set the CARGO_REGISTRY_TOKEN repository secret before releasing."
+            exit 1
+          fi
+
+  release:
+    name: Create release
+    needs: [calculate-version, update-version, build]
+    if: ${{ needs.calculate-version.result == 'success' && needs.update-version.result == 'success' && needs.build.result == 'success' }}
+    uses: Haxrox/HaxGHA/.github/workflows/reuse-release.yml@release-v2
+    permissions:
+      actions: read
+      contents: write
+    with:
+      release-tag: ${{ needs.calculate-version.outputs.release-tag }}
+      ref: ${{ needs.update-version.outputs.commit-sha }}
+      artifact-names: '["haxrun-x86_64-unknown-linux-gnu","haxrun-i686-unknown-linux-gnu"]'
+
+  publish-crate:
+    name: Publish crate to crates.io
+    needs: [validate-crates-io, release]
+    if: ${{ needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout released commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.commit-sha }}
+          persist-credentials: false
+
+      - name: Publish to crates.io
+        run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

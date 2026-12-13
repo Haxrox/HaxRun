@@ -6,7 +6,9 @@
 
 HaxRun is a local command and build runner with a terminal dashboard. It can run a command directly or read named jobs and their dependencies from an INI file.
 
-CI checks Rust formatting with rustfmt, lints with Clippy, and runs the test suite through the shared [HaxGHA preflight](https://github.com/Haxrox/HaxGHA/blob/preflight-v1.0.1/.github/workflows/reuse-preflight.yml) and [CI gate](https://github.com/Haxrox/HaxGHA/blob/ci-gate-v1/.github/workflows/reuse-ci-gate.yml) workflows. To create a GitHub release, run the **Release** workflow from `main` and choose a version bump; after CI passes, it calls the shared [HaxGHA release workflow](https://github.com/Haxrox/HaxGHA/blob/release-v1/.github/workflows/reuse-release.yml) to create a version tag and release.
+CI checks Rust formatting with rustfmt, lints with Clippy, and runs the test suite through the shared [HaxGHA preflight](https://github.com/Haxrox/HaxGHA/blob/preflight-v1.0.1/.github/workflows/reuse-preflight.yml) and [CI gate](https://github.com/Haxrox/HaxGHA/blob/ci-gate-v1/.github/workflows/reuse-ci-gate.yml) workflows. To create a GitHub release, run the **Release** workflow from `main` and choose a version bump. The workflow calculates the next version, updates `Cargo.toml` and `Cargo.lock` on `main`, builds that commit, and creates a GitHub release with the binaries. It then publishes the crate version to crates.io. The `CARGO_REGISTRY_TOKEN` repository secret is required for publishing.
+
+To enable publishing, sign in to [crates.io](https://crates.io), create an API token from [your account page](https://crates.io/me), and add it to this repository under **Settings → Secrets and variables → Actions** as `CARGO_REGISTRY_TOKEN`.
 
 ## Install on Linux
 

@@ -1,8 +1,10 @@
 [package]
 name = "haxrun"
 version = "0.1.0"
-edition = "2024"
+edition = "2026"
 description = "Fast, lightweight local build/test runner and TUI dashboard"
+license = "MIT"
+repository = "https://github.com/Haxrox/HaxRun"
 
 [[bin]]
 name = "haxrun"

@@ -12,7 +12,7 @@ mod tui;
 mod types;
 mod util;
 
-use cli::{RunMode, help_text, parse_cli};
+use cli::{RunMode, parse_cli, rendered_help_text};
 use coordinator::{PreparedExecution, prepare_execution, run_coordinator};
 use expr::RhaiEvaluator;
 use ini::IniDocument;
@@ -38,7 +38,7 @@ fn main() {
 
     match &cfg.mode {
         RunMode::Help => {
-            println!("{}", help_text());
+            println!("{}", rendered_help_text());
             return;
         }
         RunMode::Version => {

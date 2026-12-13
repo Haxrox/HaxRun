@@ -114,34 +114,87 @@ pub fn format_invoking_cmd(args: &[OsString]) -> String {
         .join(" ")
 }
 
-pub fn help_text() -> &'static str {
-    "Usage:
-  haxrun [options] -- <command> [arg ...]
-  haxrun [options] --cmd \"<cmd1>\" [--cmd \"<cmd2>\" ...]
-  haxrun [options] <target> ...
+pub fn help_text() -> String {
+    format!(
+        r#"haxrun {}
+Fast, lightweight local build/test runner and TUI dashboard
+
+Usage:
+  haxrun [OPTIONS] [TARGET]...
+  haxrun [OPTIONS] -- <COMMAND> [ARG]...
+  haxrun [OPTIONS] --cmd <CMD>...
   haxrun --show
 
-Options:
-  -n, --repeat <N>           Repeat subsequent commands/targets N times (N >= 1)
-  -cmd, --cmd <CMD>          Shell command to run (repeatable)
-  --parallel                 Run subsequent commands/targets concurrently (default)
-  --sequential               Run subsequent commands/targets one at a time
-  --fail-fast[=true|false]   Stop launching queued jobs after a failure
-  -j, --jobs <J>             Concurrency cap for parallel stages (J >= 1)
-  --no-ui, --no-tui          Run in foreground with plain output
-  -ni, --non-interactive     Foreground plain output, strip ANSI, NO_COLOR=1, TERM=dumb
-  --show                     Reopen dashboard for current terminal sessions
-  -name, --name <NAME>       Session name prefix for log directories (default: haxrun)
-  --log-dir <DIR>            Parent directory for session logs (default: .haxrun-tmp/logs)
-  --state-dir <DIR>          Parent directory for INI state/cache (default: .haxrun-tmp/state)
-  --clean-logs               Remove completed, inactive runner-owned session log dirs
-  -f, --file <PATH>          Path to INI flow file (default: ./haxrun.ini)
-  -c, --clean <TARGET>...    Clean metadata and declared outputs for targets
-  -r, --run <TARGET>...      Run targets (default action)
-  -b, --both <TARGET>...     Clean then run targets
-  --clean-all                Clear all recorded target metadata for the selected INI file
-  -h, --help                 Show this help message
-  -V, --version              Show version"
+Arguments:
+  [TARGET]...                 INI targets to run (default action)
+
+Execution options:
+  -n, --repeat <N>            Repeat following commands or targets N times [default: 1]
+  -cmd, --cmd <CMD>           Run a shell command; may be specified more than once
+      --parallel              Run subsequent commands and targets concurrently [default]
+      --sequential            Run subsequent commands and targets one at a time
+      --fail-fast[=<BOOL>]    Stop launching queued jobs after a failure
+  -j, --jobs <J>              Limit concurrent jobs in parallel stages
+
+INI options:
+  -f, --file <PATH>           Use an INI flow file [default: ./haxrun.ini]
+  -c, --clean <TARGET>...     Clean target metadata and declared outputs
+  -r, --run <TARGET>...       Run targets (default action)
+  -b, --both <TARGET>...      Clean then run targets
+      --clean-all             Clear recorded target metadata for this INI file
+
+Terminal and log options:
+      --no-ui, --no-tui        Run in the foreground without the dashboard
+  -ni, --non-interactive      Use plain output with ANSI colors disabled
+      --show                  Reopen the dashboard for this terminal
+  -name, --name <NAME>         Set the session name prefix [default: haxrun]
+      --log-dir <DIR>          Set the session log directory [default: .haxrun-tmp/logs]
+      --state-dir <DIR>        Set the cache directory [default: .haxrun-tmp/state beside INI]
+      --clean-logs             Remove completed, inactive session log directories
+
+Other options:
+  -h, --help                  Print help
+  -V, --version               Print version
+
+Examples:
+  haxrun -- cargo test
+  haxrun --cmd "cargo fmt --check" --cmd "cargo test"
+  haxrun -f haxrun.ini --sequential build test"#,
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+pub fn rendered_help_text() -> String {
+    let help = help_text();
+    if !crate::util::term_supports_color() {
+        return help;
+    }
+
+    let mut rendered = String::with_capacity(help.len() + 128);
+    for (index, line) in help.lines().enumerate() {
+        if index == 0 {
+            rendered.push_str("\x1b[1;32m");
+            rendered.push_str(line);
+            rendered.push_str("\x1b[0m");
+        } else if !line.starts_with(' ') && line.ends_with(':') {
+            rendered.push_str("\x1b[1;36m");
+            rendered.push_str(line);
+            rendered.push_str("\x1b[0m");
+        } else if let Some(option_row) = line.strip_prefix("  ") {
+            if let Some((option, description)) = option_row.split_once("  ") {
+                rendered.push_str("  \x1b[1;32m");
+                rendered.push_str(option);
+                rendered.push_str("\x1b[0m  ");
+                rendered.push_str(description);
+            } else {
+                rendered.push_str(line);
+            }
+        } else {
+            rendered.push_str(line);
+        }
+        rendered.push('\n');
+    }
+    rendered
 }
 
 fn parse_positive_usize(val: &str, flag: &str) -> Result<usize, String> {
