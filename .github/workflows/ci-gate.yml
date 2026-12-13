@@ -43,7 +43,7 @@ jobs:
           filters:
             - "Cargo.toml"
             - "Cargo.lock"
-            - ".github/**"
+            - ".github/workflows/ci-gate.yml"
             - "src/**"
             - "tests/**"
 
