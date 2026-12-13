@@ -1,0 +1,76 @@
+name: CI Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      force:
+        description: Run CI even when no configured paths changed
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  preflight:
+    name: Preflight
+    uses: Haxrox/HaxGHA/.github/workflows/reuse-preflight.yml@preflight-v1
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      target-branches: main
+      jobs: |
+        CI.rust:
+          override: ${{ inputs.force || false }}
+          filters:
+            - "Cargo.toml"
+            - "Cargo.lock"
+            - ".github/**"
+            - "src/**"
+            - "tests/**"
+
+  rust:
+    name: Rust quality checks
+    needs: [preflight]
+    if: ${{ fromJSON(needs.preflight.outputs.jobs)['CI.rust'] == true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+  ci-gate:
+    name: CI Gate
+    needs: [preflight, rust]
+    if: ${{ always() }}
+    uses: Haxrox/HaxGHA/.github/workflows/reuse-ci-gate.yml@ci-gate-v1
+    permissions:
+      actions: read
+      contents: read
+    with:
+      job-results: ${{ toJSON(needs) }}

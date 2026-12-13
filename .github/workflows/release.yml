@@ -1,0 +1,38 @@
+name: Release
+run-name: HaxRun ${{ inputs.bump }} release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: read
+
+jobs:
+  ci:
+    name: CI Gate
+    uses: $/.github/workflows/ci-gate.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    with:
+      force: true
+
+  release:
+    name: Create release
+    needs: [ci]
+    if: ${{ needs.ci.result == 'success' }}
+    uses: Haxrox/HaxGHA/.github/workflows/reuse-release.yml@release-v1
+    permissions:
+      contents: write
+    with:
+      bump: ${{ inputs.bump }}
