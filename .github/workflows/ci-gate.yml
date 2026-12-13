@@ -6,6 +6,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force:
+        description: Run CI even when no configured paths changed
+        type: boolean
+        required: false
+        default: true
   workflow_call:
     inputs:
       force:
